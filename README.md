@@ -1,98 +1,177 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Gym Booking API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A modular, type-safe RESTful API built with **NestJS**, **TypeScript**, **PostgreSQL**, and **Prisma ORM**. This system provides class scheduling, trainer assignments, and client booking management with robust role-based access control and concurrency protections.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+---
 
-## Description
+## Key Features
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- **Modular Architecture**: Built using NestJS modules, controllers, and services to enforce clean separation of concerns and maintainability.
+- **Role-Based Access Control (RBAC)**: Custom decorators and guards enforce permissions across three distinct user roles:
+  - **Admin**: Full access to manage users, trainers, classes, and override client bookings.
+  - **Trainer**: Can view their schedule and modify/update classes assigned to them.
+  - **Client**: Can browse upcoming classes, manage their profile, and book/cancel slots.
+- **Database Concurrency Controls**: Implements database-level transaction row-locking (`SELECT ... FOR UPDATE`) to prevent race conditions and overbooking when multiple clients attempt to book the last slot in a class simultaneously.
+- **Automated Data Validation**: Global validation pipes strip un-whitelisted properties and automatically parse types using `class-validator` and `class-transformer`.
+- **Stateless Authentication**: Secured using password hashing (`bcryptjs`) and signed token verification via Passport JWT strategy.
 
-## Project setup
+---
 
-```bash
-$ npm install
+## Technology Stack
+
+- **Backend Framework**: NestJS (v11)
+- **Language**: TypeScript
+- **Database**: PostgreSQL (relational DB)
+- **ORM**: Prisma Client (v6)
+- **Authentication**: Passport.js (`passport-jwt`)
+- **Cryptography**: `bcryptjs`
+- **Infrastructure**: Docker & Docker Compose
+- **Testing**: Jest & Supertest (E2E Integration Testing)
+
+---
+
+## Database Schema (Prisma)
+
+The application utilizes three main relational models:
+
+```mermaid
+erDiagram
+    users ||--o{ gym_classes : "trains (TrainerClasses)"
+    users ||--o{ bookings : "makes"
+    gym_classes ||--o{ bookings : "has"
+
+    users {
+        string id PK
+        string email UK
+        string hash
+        string firstName
+        string lastName
+        Role role
+        datetime createdAt
+        datetime updatedAt
+    }
+
+    gym_classes {
+        string id PK
+        string name
+        string description
+        string trainerId FK
+        datetime startTime
+        datetime endTime
+        int capacity
+        datetime createdAt
+        datetime updatedAt
+    }
+
+    bookings {
+        string id PK
+        string userId FK
+        string classId FK
+        BookingStatus status
+        datetime createdAt
+        datetime updatedAt
+    }
 ```
 
-## Compile and run the project
+---
+
+## API Endpoint Reference
+
+### Authentication (`/auth`)
+
+| Method | Endpoint       | Access | Description                                |
+| :----- | :------------- | :----- | :----------------------------------------- |
+| `POST` | `/auth/signup` | Public | Register a new User (Defaults to `CLIENT`) |
+| `POST` | `/auth/login`  | Public | Log in user and receive a JWT Bearer Token |
+
+### User Profiles (`/users`)
+
+| Method  | Endpoint    | Access        | Description                     |
+| :------ | :---------- | :------------ | :------------------------------ |
+| `GET`   | `/users/me` | Authenticated | Retrieve logged-in user profile |
+| `PATCH` | `/users`    | Authenticated | Update user profile fields      |
+
+### Gym Classes (`/gym-classes`)
+
+| Method   | Endpoint           | Access                       | Description                                             |
+| :------- | :----------------- | :--------------------------- | :------------------------------------------------------ |
+| `POST`   | `/gym-classes`     | `ADMIN`                      | Create a new class schedule                             |
+| `GET`    | `/gym-classes`     | Authenticated                | List all classes (with start/end/trainer query filters) |
+| `GET`    | `/gym-classes/:id` | Authenticated                | Get detailed class data by ID                           |
+| `PATCH`  | `/gym-classes/:id` | `ADMIN` / assigned `TRAINER` | Update class parameters (name, capacity, timings, etc.) |
+| `DELETE` | `/gym-classes/:id` | `ADMIN`                      | Delete a gym class                                      |
+
+### Bookings (`/bookings`)
+
+| Method  | Endpoint               | Access             | Description                                                                    |
+| :------ | :--------------------- | :----------------- | :----------------------------------------------------------------------------- |
+| `POST`  | `/bookings`            | `CLIENT` / `ADMIN` | Book a gym class (Admins can book on behalf of clients)                        |
+| `GET`   | `/bookings`            | Authenticated      | Get all bookings (Clients see own; Trainers see their classes; Admins see all) |
+| `GET`   | `/bookings/:id`        | Authenticated      | View specific booking details                                                  |
+| `PATCH` | `/bookings/:id/cancel` | `CLIENT` / `ADMIN` | Cancel a booking before the class starts                                       |
+
+---
+
+## Postman Testing
+
+A fully pre-configured Postman Collection is available in the root directory: **`gym_booking_api.postman_collection.json`**
+
+### Features:
+
+- **Base URL variable** (`http://localhost:3000`).
+- **Automated JWT Extraction**: When you run the `Signup` or `Login` requests, a post-response test script automatically extracts the JWT and saves it as a collection variable `accessToken`. All subsequent requests automatically use this token inside their Authorization headers.
+
+---
+
+## Getting Started
+
+### 1. Prerequisites
+
+Ensure you have **Node.js** and **Docker Desktop** installed and running on your system.
+
+### 2. Run PostgreSQL Container
+
+Start the PostgreSQL instance in the background:
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+docker compose up -d
 ```
 
-## Run tests
+_(This maps PostgreSQL to port `5433` as defined in your local configurations)._
+
+### 3. Install Dependencies
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm install
 ```
 
-## Deployment
+### 4. Run Migrations & Generate Prisma Client
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Apply the schema layout to your database:
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+npx prisma migrate dev
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+### 5. Start the Server
 
-## Resources
+Start NestJS in watch mode for development:
 
-Check out a few resources that may come in handy when working with NestJS:
+```bash
+npm run start:dev
+```
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+The API is now running at `http://localhost:3000`!
 
-## Support
+---
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+## Testing
 
-## Stay in touch
+Run E2E integration tests to verify database constraints, authentication guards, role checking, and booking capacity validation:
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+```bash
+# E2E Tests
+npm run test:e2e
+```
 
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+_(Note: If script execution is disabled on your Windows PowerShell, prefix your terminal script runs with `.cmd` (e.g., `npm.cmd run test:e2e`))._
