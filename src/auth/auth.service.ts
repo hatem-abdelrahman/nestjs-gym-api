@@ -30,6 +30,7 @@ export class AuthService {
       return this.signToken(user.id, user.email, user.role);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        // If a duplicate email is entered (violation of the Unique constraint)
         if (error.code === 'P2002') {
           throw new ForbiddenException('Credentials taken');
         }
@@ -55,7 +56,11 @@ export class AuthService {
     return this.signToken(user.id, user.email, user.role);
   }
 
-  async signToken(userId: string, email: string, role: string): Promise<{ access_token: string }> {
+  async signToken(
+    userId: string,
+    email: string,
+    role: string,
+  ): Promise<{ access_token: string }> {
     const payload = {
       sub: userId,
       email,
@@ -63,7 +68,7 @@ export class AuthService {
     };
 
     const token = await this.jwt.signAsync(payload, {
-      expiresIn: process.env.JWT_EXPIRATION || '24h',
+      expiresIn: (process.env.JWT_EXPIRATION || '24h') as any,
       secret: process.env.JWT_SECRET || 'super-secret-key-change-in-production',
     });
 
