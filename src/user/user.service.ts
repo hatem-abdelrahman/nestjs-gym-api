@@ -7,6 +7,7 @@ export class UserService {
   constructor(private prisma: PrismaService) {}
 
   async editUser(userId: string, dto: EditUserDto) {
+    // Update target user profile fields
     const user = await this.prisma.user.update({
       where: {
         id: userId,
@@ -16,6 +17,7 @@ export class UserService {
       },
     });
 
+    // Exclude password hash before returning updated user record
     const { hash, ...result } = user;
     return result;
   }

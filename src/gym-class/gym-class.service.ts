@@ -1,4 +1,9 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateGymClassDto, UpdateGymClassDto } from './dto';
 import { Role } from '@prisma/client';
@@ -8,6 +13,7 @@ export class GymClassService {
   constructor(private prisma: PrismaService) {}
 
   async createClass(dto: CreateGymClassDto) {
+    // Verify assigned user exists and has TRAINER or ADMIN role
     const trainer = await this.prisma.user.findUnique({
       where: { id: dto.trainerId },
     });
@@ -18,6 +24,7 @@ export class GymClassService {
       throw new BadRequestException('Assigned user must be a TRAINER or ADMIN');
     }
 
+    // Ensure end time is strictly after start time
     const start = new Date(dto.startTime);
     const end = new Date(dto.endTime);
     if (end <= start) {
@@ -36,9 +43,14 @@ export class GymClassService {
     });
   }
 
-  async getClasses(filters: { startDate?: string; endDate?: string; trainerId?: string }) {
+  async getClasses(filters: {
+    startDate?: string;
+    endDate?: string;
+    trainerId?: string;
+  }) {
     const where: any = {};
 
+    // Build dynamic query filters
     if (filters.trainerId) {
       where.trainerId = filters.trainerId;
     }
@@ -53,6 +65,7 @@ export class GymClassService {
       }
     }
 
+    // Include trainer profile (excluding hash) and count of active bookings
     return this.prisma.gymClass.findMany({
       where,
       include: {
@@ -100,7 +113,11 @@ export class GymClassService {
     return gymClass;
   }
 
-  async updateClass(id: string, currentUser: { id: string; role: Role }, dto: UpdateGymClassDto) {
+  async updateClass(
+    id: string,
+    currentUser: { id: string; role: Role },
+    dto: UpdateGymClassDto,
+  ) {
     const gymClass = await this.prisma.gymClass.findUnique({
       where: { id },
       include: {
@@ -114,15 +131,23 @@ export class GymClassService {
       throw new NotFoundException(`Gym class with ID ${id} not found`);
     }
 
-    if (currentUser.role === Role.TRAINER && gymClass.trainerId !== currentUser.id) {
-      throw new ForbiddenException('You can only update classes assigned to you');
+    // Trainers can only update classes assigned to them
+    if (
+      currentUser.role === Role.TRAINER &&
+      gymClass.trainerId !== currentUser.id
+    ) {
+      throw new ForbiddenException(
+        'You can only update classes assigned to you',
+      );
     }
 
     const dataToUpdate: any = {};
 
     if (dto.name !== undefined) dataToUpdate.name = dto.name;
-    if (dto.description !== undefined) dataToUpdate.description = dto.description;
+    if (dto.description !== undefined)
+      dataToUpdate.description = dto.description;
 
+    // Validate new trainer role if trainerId is being changed
     if (dto.trainerId !== undefined && dto.trainerId !== gymClass.trainerId) {
       const trainer = await this.prisma.user.findUnique({
         where: { id: dto.trainerId },
@@ -131,11 +156,14 @@ export class GymClassService {
         throw new NotFoundException('Trainer not found');
       }
       if (trainer.role !== Role.TRAINER && trainer.role !== Role.ADMIN) {
-        throw new BadRequestException('Assigned user must be a TRAINER or ADMIN');
+        throw new BadRequestException(
+          'Assigned user must be a TRAINER or ADMIN',
+        );
       }
       dataToUpdate.trainerId = dto.trainerId;
     }
 
+    // Validate updated start/end times
     const start = dto.startTime ? new Date(dto.startTime) : gymClass.startTime;
     const end = dto.endTime ? new Date(dto.endTime) : gymClass.endTime;
     if (dto.startTime || dto.endTime) {
@@ -146,9 +174,12 @@ export class GymClassService {
       if (dto.endTime) dataToUpdate.endTime = end;
     }
 
+    // Prevent reducing capacity below current active bookings count
     if (dto.capacity !== undefined) {
       if (dto.capacity < gymClass._count.bookings) {
-        throw new BadRequestException(`Capacity cannot be reduced below current bookings (${gymClass._count.bookings})`);
+        throw new BadRequestException(
+          `Capacity cannot be reduced below current bookings (${gymClass._count.bookings})`,
+        );
       }
       dataToUpdate.capacity = dto.capacity;
     }

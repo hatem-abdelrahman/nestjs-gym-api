@@ -1,4 +1,9 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { Role, BookingStatus } from '@prisma/client';
@@ -7,25 +12,36 @@ import { Role, BookingStatus } from '@prisma/client';
 export class BookingService {
   constructor(private prisma: PrismaService) {}
 
-  async createBooking(currentUser: { id: string; role: Role }, dto: CreateBookingDto) {
-    const userId = currentUser.role === Role.ADMIN && dto.userId ? dto.userId : currentUser.id;
+  async createBooking(
+    currentUser: { id: string; role: Role },
+    dto: CreateBookingDto,
+  ) {
+    // If requester is ADMIN and passes dto.userId, book on behalf of that client; otherwise default to requester ID
+    const userId =
+      currentUser.role === Role.ADMIN && dto.userId
+        ? dto.userId
+        : currentUser.id;
 
-    // Use transaction with a row lock on the class to prevent concurrent overbooking
+    // Execute in a transaction with an explicit row lock (FOR UPDATE) to prevent race conditions & overbooking
     return this.prisma.$transaction(async (tx) => {
-      // 1. Lock the class for update
+      // 1. Lock the class row for update
       const gymClasses = await tx.$queryRaw<any[]>`
         SELECT id, capacity, "startTime" FROM gym_classes WHERE id = ${dto.classId} FOR UPDATE
       `;
 
       if (!gymClasses || gymClasses.length === 0) {
-        throw new NotFoundException(`Gym class with ID ${dto.classId} not found`);
+        throw new NotFoundException(
+          `Gym class with ID ${dto.classId} not found`,
+        );
       }
 
       const gymClass = gymClasses[0];
 
-      // Check if class already started
+      // Validate class start time
       if (new Date(gymClass.startTime) < new Date()) {
-        throw new BadRequestException('Cannot book a class that has already started or finished');
+        throw new BadRequestException(
+          'Cannot book a class that has already started or finished',
+        );
       }
 
       // 2. Check if user exists and is a CLIENT
@@ -36,7 +52,9 @@ export class BookingService {
         throw new NotFoundException(`User with ID ${userId} not found`);
       }
       if (user.role !== Role.CLIENT) {
-        throw new BadRequestException('Bookings can only be created for CLIENT users');
+        throw new BadRequestException(
+          'Bookings can only be created for CLIENT users',
+        );
       }
 
       // 3. Check duplicate/existing booking
@@ -184,8 +202,13 @@ export class BookingService {
       throw new ForbiddenException('You can only view your own bookings');
     }
 
-    if (currentUser.role === Role.TRAINER && booking.class.trainerId !== currentUser.id) {
-      throw new ForbiddenException('You can only view bookings for your classes');
+    if (
+      currentUser.role === Role.TRAINER &&
+      booking.class.trainerId !== currentUser.id
+    ) {
+      throw new ForbiddenException(
+        'You can only view bookings for your classes',
+      );
     }
 
     return booking;
@@ -214,7 +237,9 @@ export class BookingService {
 
     // Business rule: Cannot cancel class that started or finished
     if (new Date(booking.class.startTime) < new Date()) {
-      throw new BadRequestException('Cannot cancel booking for a class that has already started');
+      throw new BadRequestException(
+        'Cannot cancel booking for a class that has already started',
+      );
     }
 
     if (booking.status === BookingStatus.CANCELLED) {
