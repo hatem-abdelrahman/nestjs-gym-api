@@ -174,8 +174,12 @@ describe('Gym Booking API (e2e)', () => {
     });
 
     it('should fetch trainer and admin IDs for subsequent tests', async () => {
-      const trainerProfile = await prisma.user.findUnique({ where: { email: 'trainer@gym.com' } });
-      const client2Profile = await prisma.user.findUnique({ where: { email: 'client2@gym.com' } });
+      const trainerProfile = await prisma.user.findUnique({
+        where: { email: 'trainer@gym.com' },
+      });
+      const client2Profile = await prisma.user.findUnique({
+        where: { email: 'client2@gym.com' },
+      });
       trainerId = trainerProfile!.id;
       client2Id = client2Profile!.id;
     });
@@ -327,7 +331,9 @@ describe('Gym Booking API (e2e)', () => {
         .expect(200);
 
       expect(response.body.length).toBe(2);
-      const confirmedBooking = response.body.find((b: any) => b.status === 'CONFIRMED');
+      const confirmedBooking = response.body.find(
+        (b: any) => b.status === 'CONFIRMED',
+      );
       expect(confirmedBooking).toBeDefined();
       expect(confirmedBooking.classId).toBe(gymClassId);
       expect(confirmedBooking.userId).toBe(client2Id);

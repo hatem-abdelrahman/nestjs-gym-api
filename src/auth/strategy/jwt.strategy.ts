@@ -9,7 +9,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET || 'super-secret-key-change-in-production',
+      secretOrKey:
+        process.env.JWT_SECRET || 'super-secret-key-change-in-production', // check if thr token is fake (using JWR_SECRET) or expired
     });
   }
 
