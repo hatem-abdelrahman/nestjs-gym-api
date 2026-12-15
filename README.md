@@ -14,6 +14,8 @@ A modular, type-safe RESTful API built with **NestJS**, **TypeScript**, **Postgr
 - **Database Concurrency Controls**: Implements database-level transaction row-locking (`SELECT ... FOR UPDATE`) to prevent race conditions and overbooking when multiple clients attempt to book the last slot in a class simultaneously.
 - **Automated Data Validation**: Global validation pipes strip un-whitelisted properties and automatically parse types using `class-validator` and `class-transformer`.
 - **Stateless Authentication**: Secured using password hashing (`bcryptjs`) and signed token verification via Passport JWT strategy.
+- **Interactive API Docs (Swagger)**: Auto-generated OpenAPI documentation with Bearer JWT support available at `/docs`.
+- **Production Hardening**: Configured with `helmet` security headers, CORS, global rate limiting (`@nestjs/throttler`), a global Prisma exception filter, and a `/health` endpoint.
 
 ---
 
@@ -129,13 +131,21 @@ A fully pre-configured Postman Collection is available in the root directory: **
 
 Ensure you have **Node.js** and **Docker Desktop** installed and running on your system.
 
-### 2. Run PostgreSQL Container
+### 2. Environment & PostgreSQL Container
 
-Start the PostgreSQL instance in the background:
+Copy `.env.example` to `.env`:
 
 ```bash
-docker compose up -d
+cp .env.example .env
 ```
+
+Start the PostgreSQL instance in the background (for local dev):
+
+```bash
+docker compose up -d postgres
+```
+
+_(Or run the full containerized stack—API + PostgreSQL—with `docker compose up -d --build`.)_
 
 _(This maps PostgreSQL to port `5433` as defined in your local configurations)._
 
@@ -161,7 +171,7 @@ Start NestJS in watch mode for development:
 npm run start:dev
 ```
 
-The API is now running at `http://localhost:3000`!
+The API is now running at `http://localhost:3000`, and interactive Swagger documentation is available at `http://localhost:3000/docs`!
 
 ---
 
